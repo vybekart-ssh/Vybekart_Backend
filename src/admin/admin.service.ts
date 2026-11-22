@@ -39,9 +39,11 @@ import {
   ARCHIVE_RETENTION_OPTIONS,
   DEFAULT_ARCHIVE_RETENTION_HOURS,
   computeArchiveExpiresAt,
+  isArchiveExpired,
   normalizeArchiveRetentionHours,
 } from '../streams/archive-retention.util';
 import { resolveStreamThumbnail } from '../streams/stream-thumbnail.util';
+import { formatBirthDate } from '../common/utils/birth-date.util';
 import { randomUUID } from 'crypto';
 
 @Injectable()
@@ -187,6 +189,7 @@ export class AdminService {
             name: true,
             email: true,
             phone: true,
+            birthDate: true,
             createdAt: true,
             isActive: true,
           },
@@ -241,7 +244,7 @@ export class AdminService {
     return {
       buyer: {
         id: buyer.id,
-        user,
+        user: { ...user, birthDate: formatBirthDate(user.birthDate) },
         rating: buyer.rating,
       },
       replacements: buyer.replacementRequests,
@@ -262,9 +265,18 @@ export class AdminService {
     };
   }
 
-  async listSellerDirectory(q?: string, page = 1, limit = 20) {
+  /**
+   * Active seller partners directory + admin pickers. REJECTED sellers are
+   * excluded by default (use `includeRejected` only for review-style callers).
+   */
+  async listSellerDirectory(
+    q?: string,
+    page = 1,
+    limit = 20,
+    includeRejected = false,
+  ) {
     const skip = (page - 1) * limit;
-    const where: Prisma.SellerWhereInput = q?.trim()
+    const search: Prisma.SellerWhereInput = q?.trim()
       ? {
           OR: [
             { businessName: { contains: q.trim(), mode: 'insensitive' } },
@@ -280,6 +292,9 @@ export class AdminService {
           ],
         }
       : {};
+    const where: Prisma.SellerWhereInput = includeRejected
+      ? search
+      : { AND: [search, { status: { not: VerificationStatus.REJECTED } }] };
 
     const [items, total] = await Promise.all([
       this.prisma.seller.findMany({
@@ -385,6 +400,10 @@ export class AdminService {
     replayUrl: string | null;
     replayDurationSec: number | null;
     replayStatus: StreamReplayStatus;
+    hlsUrl?: string | null;
+    hlsStatus?: string;
+    hlsSource?: string | null;
+    hlsError?: string | null;
     archiveRetentionHours: number;
     archiveExpiresAt: Date | null;
     isAdminUploaded: boolean;
@@ -398,6 +417,7 @@ export class AdminService {
     streamProducts?: { productId: string; sortOrder: number; product?: { id: string; name: string; price: number; images: string[] } }[];
   }) {
     const logoUrl = s.seller.logoUrl?.trim() || null;
+    const expired = isArchiveExpired(s);
     const products = (s.streamProducts ?? [])
       .slice()
       .sort((a, b) => a.sortOrder - b.sortOrder)
@@ -423,10 +443,23 @@ export class AdminService {
       replayUrl: s.replayUrl,
       replayDurationSec: s.replayDurationSec,
       replayStatus: s.replayStatus,
+      hlsUrl: s.hlsUrl ?? null,
+      /** NONE | PROCESSING | READY | FAILED — adaptive (lighter) copy for slow networks. */
+      hlsStatus: s.hlsStatus ?? 'NONE',
+      hlsSource: s.hlsSource ?? null,
+      hlsError: s.hlsError ?? null,
       archiveRetentionHours: s.archiveRetentionHours,
       archiveExpiresAt: s.archiveExpiresAt?.toISOString() ?? null,
       isAdminUploaded: s.isAdminUploaded,
       isLive: s.isLive,
+      expired,
+      /** Buyers can open it right now (used by the notification archive picker). */
+      playable:
+        !s.isLive &&
+        !!s.endedAt &&
+        !!s.replayUrl?.trim() &&
+        s.replayStatus === StreamReplayStatus.READY &&
+        !expired,
       productIds: products.map((p) => p.id),
       products,
       seller: {
@@ -732,6 +765,10 @@ export class AdminService {
         archiveExpiresAt,
         isAdminUploaded: true,
         thumbnailUrl,
+        // A pasted HLS link is already adaptive: nothing for the PC tool to do.
+        ...(/\.m3u8(\?|$)/i.test(replayUrl)
+          ? { hlsUrl: replayUrl, hlsStatus: 'READY', hlsSource: 'ADMIN_TOOL', hlsUpdatedAt: new Date() }
+          : {}),
       },
       include: {
         seller: this.archiveSellerInclude(),
@@ -844,6 +881,13 @@ export class AdminService {
     if (existing.thumbnailUrl?.trim()) {
       const tKey = this.extractObjectKeyFromPublicUrl(existing.thumbnailUrl);
       if (tKey) keys.push(tKey);
+    }
+    const hlsFolder = `vybekart-replays/hls/${id}`;
+    const hlsFiles = await this.supabase
+      .listObjects({ bucket, prefix: hlsFolder, limit: 100 })
+      .catch(() => []);
+    for (const f of hlsFiles) {
+      if (f.name && f.id) keys.push(`${hlsFolder}/${f.name}`);
     }
     if (keys.length > 0) {
       await this.supabase.tryDeleteMany(bucket, keys);
