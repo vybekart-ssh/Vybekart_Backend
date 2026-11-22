@@ -182,7 +182,7 @@ export class BuyersService {
   }
 
   async getFeed(userId: string) {
-    await this.requireBuyer(userId);
+    const buyer = await this.requireBuyer(userId);
 
     const now = new Date();
     const [
@@ -696,7 +696,7 @@ export class BuyersService {
    * non-expired READY replays (same item shapes as `streams/active` and feed archives).
    */
   async getSellerChannel(userId: string, sellerId: string) {
-    await this.requireBuyer(userId);
+    const buyer = await this.requireBuyer(userId);
     const seller = await this.prisma.seller.findUnique({
       where: { id: sellerId },
       select: {
