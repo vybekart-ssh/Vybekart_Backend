@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
+  Role,
   StreamReplayStatus,
   StreamVisibility,
   VerificationStatus,
@@ -30,7 +31,36 @@ export class BuyersService {
     private supabaseStorage: SupabaseStorageService,
   ) {}
 
+  /**
+   * BUYER-role users must always have a Buyer row. Recreate if missing so
+   * profile/feed/following do not 404 after accidental profile deletion.
+   */
+  private async requireBuyer(userId: string) {
+    const existing = await this.prisma.buyer.findUnique({ where: { userId } });
+    if (existing) return existing;
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, roles: true },
+    });
+    if (!user) throw new NotFoundException('User not found');
+    if (!user.roles?.includes(Role.BUYER)) {
+      throw new NotFoundException('Buyer profile not found');
+    }
+
+    const buyer = await this.prisma.buyer.create({
+      data: { userId },
+    });
+    await this.prisma.buyerRating.upsert({
+      where: { buyerId: buyer.id },
+      create: { buyerId: buyer.id },
+      update: {},
+    });
+    return buyer;
+  }
+
   async findOne(userId: string) {
+    await this.requireBuyer(userId);
     const buyer = await this.prisma.buyer.findUnique({
       where: { userId },
       include: {
@@ -50,15 +80,14 @@ export class BuyersService {
         },
         orders: { orderBy: { createdAt: 'desc' }, take: 20, include: { items: { include: { product: true } } } },
       },
-    }); // Profile might be auto-created or checked here
+    });
 
     if (!buyer) throw new NotFoundException('Buyer profile not found');
     return buyer;
   }
 
   async updateProfile(userId: string, dto: UpdateBuyerProfileDto) {
-    const buyer = await this.prisma.buyer.findUnique({ where: { userId } });
-    if (!buyer) throw new NotFoundException('Buyer profile not found');
+    await this.requireBuyer(userId);
 
     const firstName = dto.firstName?.trim() ?? '';
     const middleName = dto.middleName?.trim() || null;
@@ -114,8 +143,7 @@ export class BuyersService {
     if (!file?.buffer?.length) {
       throw new BadRequestException('Image file is required');
     }
-    const buyer = await this.prisma.buyer.findUnique({ where: { userId } });
-    if (!buyer) throw new NotFoundException('Buyer profile not found');
+    await this.requireBuyer(userId);
 
     const mime = (file.mimetype ?? '').toLowerCase();
     const ext = AVATAR_IMAGE_MIME_EXT[mime];
@@ -154,10 +182,7 @@ export class BuyersService {
   }
 
   async getFeed(userId: string) {
-    const buyer = await this.prisma.buyer.findUnique({
-      where: { userId },
-    });
-    if (!buyer) throw new NotFoundException('Buyer profile not found');
+    await this.requireBuyer(userId);
 
     const now = new Date();
     const [
@@ -276,10 +301,7 @@ export class BuyersService {
   }
 
   async getNotifications(userId: string, category?: string) {
-    const buyer = await this.prisma.buyer.findUnique({
-      where: { userId },
-    });
-    if (!buyer) throw new NotFoundException('Buyer profile not found');
+    const buyer = await this.requireBuyer(userId);
 
     return this.prisma.notification.findMany({
       where: {
@@ -294,10 +316,7 @@ export class BuyersService {
   }
 
   async markNotificationRead(userId: string, notificationId: string) {
-    const buyer = await this.prisma.buyer.findUnique({
-      where: { userId },
-    });
-    if (!buyer) throw new NotFoundException('Buyer profile not found');
+    const buyer = await this.requireBuyer(userId);
 
     const notif = await this.prisma.notification.findFirst({
       where: { id: notificationId, buyerId: buyer.id },
@@ -311,10 +330,7 @@ export class BuyersService {
   }
 
   async markAllNotificationsRead(userId: string) {
-    const buyer = await this.prisma.buyer.findUnique({
-      where: { userId },
-    });
-    if (!buyer) throw new NotFoundException('Buyer profile not found');
+    const buyer = await this.requireBuyer(userId);
 
     await this.prisma.notification.updateMany({
       where: { buyerId: buyer.id, isRead: false },
@@ -362,10 +378,7 @@ export class BuyersService {
   }
 
   async getHelpSupport(userId: string) {
-    const buyer = await this.prisma.buyer.findUnique({
-      where: { userId },
-    });
-    if (!buyer) throw new NotFoundException('Buyer profile not found');
+    const buyer = await this.requireBuyer(userId);
 
     const [recentOrders, faqs] = await this.prisma.$transaction([
       this.prisma.order.findMany({
@@ -472,8 +485,7 @@ export class BuyersService {
   }
 
   async listFollowing(userId: string) {
-    const buyer = await this.prisma.buyer.findUnique({ where: { userId } });
-    if (!buyer) throw new NotFoundException('Buyer profile not found');
+    const buyer = await this.requireBuyer(userId);
 
     const follows = await this.prisma.buyerSellerFollow.findMany({
       where: { buyerId: buyer.id },
@@ -512,8 +524,7 @@ export class BuyersService {
   }
 
   async unfollow(userId: string, sellerId: string) {
-    const buyer = await this.prisma.buyer.findUnique({ where: { userId } });
-    if (!buyer) throw new NotFoundException('Buyer profile not found');
+    const buyer = await this.requireBuyer(userId);
     await this.prisma.buyerSellerFollow.deleteMany({
       where: { buyerId: buyer.id, sellerId },
     });
@@ -523,8 +534,7 @@ export class BuyersService {
 
   /** All verified seller stores for buyer explore (includes stores with no live history). */
   async listDiscoverStores(userId: string) {
-    const buyer = await this.prisma.buyer.findUnique({ where: { userId } });
-    if (!buyer) throw new NotFoundException('Buyer profile not found');
+    const buyer = await this.requireBuyer(userId);
 
     const [sellers, follows] = await Promise.all([
       this.prisma.seller.findMany({
@@ -556,8 +566,7 @@ export class BuyersService {
   }
 
   async followSeller(userId: string, sellerId: string) {
-    const buyer = await this.prisma.buyer.findUnique({ where: { userId } });
-    if (!buyer) throw new NotFoundException('Buyer profile not found');
+    const buyer = await this.requireBuyer(userId);
     const seller = await this.prisma.seller.findUnique({
       where: { id: sellerId },
       select: { id: true, status: true },
@@ -601,8 +610,7 @@ export class BuyersService {
    * non-expired READY replays (same item shapes as `streams/active` and feed archives).
    */
   async getSellerChannel(userId: string, sellerId: string) {
-    const buyer = await this.prisma.buyer.findUnique({ where: { userId } });
-    if (!buyer) throw new NotFoundException('Buyer profile not found');
+    await this.requireBuyer(userId);
     const seller = await this.prisma.seller.findUnique({
       where: { id: sellerId },
       select: {

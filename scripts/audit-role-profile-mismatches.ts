@@ -7,19 +7,22 @@
  * Usage (from Vybekart_Backend):
  *   npx ts-node --transpile-only scripts/audit-role-profile-mismatches.ts
  *
- * Optional fix (explicit opt-in):
+ * Optional fix (explicit opt-in) — SAFE mode only:
  *   APPLY_FIX=true FIX_MODE=add_missing_roles npx ts-node --transpile-only scripts/audit-role-profile-mismatches.ts
- *   APPLY_FIX=true FIX_MODE=remove_stray_profiles npx ts-node --transpile-only scripts/audit-role-profile-mismatches.ts
+ *   APPLY_FIX=true FIX_MODE=ensure_buyer_profiles npx ts-node --transpile-only scripts/audit-role-profile-mismatches.ts
  *
  * FIX_MODE meanings:
  * - add_missing_roles: if a profile row exists, add corresponding role to User.roles
- * - remove_stray_profiles: if a role is missing, delete the profile row (seller/buyer)
+ * - ensure_buyer_profiles: if BUYER role exists but Buyer row is missing, create Buyer + BuyerRating
+ *
+ * NEVER deletes buyer/seller profiles. `remove_stray_profiles` was removed on purpose
+ * (it wiped Buyer rows and caused /buyers/* 404s for active users).
  *
  * Defaults to audit-only (no writes).
  */
 import { PrismaClient, Role } from '@prisma/client';
 
-type FixMode = 'add_missing_roles' | 'remove_stray_profiles';
+type FixMode = 'add_missing_roles' | 'ensure_buyer_profiles';
 
 function truthyEnv(name: string): boolean {
   return String(process.env[name] || '').trim().toLowerCase() === 'true';
@@ -27,7 +30,14 @@ function truthyEnv(name: string): boolean {
 
 function envFixMode(): FixMode | null {
   const raw = String(process.env.FIX_MODE || '').trim();
-  if (raw === 'add_missing_roles' || raw === 'remove_stray_profiles') return raw;
+  if (raw === 'remove_stray_profiles') {
+    console.error(
+      'FIX_MODE=remove_stray_profiles is DISABLED. Profile deletion is not allowed.\n' +
+        'Use FIX_MODE=add_missing_roles or FIX_MODE=ensure_buyer_profiles instead.',
+    );
+    process.exit(2);
+  }
+  if (raw === 'add_missing_roles' || raw === 'ensure_buyer_profiles') return raw;
   return null;
 }
 
@@ -42,7 +52,7 @@ async function main(): Promise<void> {
 
   if (applyFix && !fixMode) {
     console.error(
-      'APPLY_FIX=true requires FIX_MODE=add_missing_roles or FIX_MODE=remove_stray_profiles',
+      'APPLY_FIX=true requires FIX_MODE=add_missing_roles or FIX_MODE=ensure_buyer_profiles',
     );
     process.exit(2);
   }
@@ -68,8 +78,6 @@ async function main(): Promise<void> {
 
         const missingSellerRole = hasSellerProfile && !hasSeller;
         const missingBuyerRole = hasBuyerProfile && !hasBuyer;
-        const straySellerProfile = !hasSeller && hasSellerProfile;
-        const strayBuyerProfile = !hasBuyer && hasBuyerProfile;
         const roleButNoSellerProfile = hasSeller && !hasSellerProfile;
         const roleButNoBuyerProfile = hasBuyer && !hasBuyerProfile;
 
@@ -84,8 +92,6 @@ async function main(): Promise<void> {
               ...u,
               missingSellerRole,
               missingBuyerRole,
-              straySellerProfile,
-              strayBuyerProfile,
               roleButNoSellerProfile,
               roleButNoBuyerProfile,
             }
@@ -122,22 +128,18 @@ async function main(): Promise<void> {
     }
 
     if (!applyFix) {
-      console.log('Audit only. To fix, re-run with APPLY_FIX=true and FIX_MODE=...');
+      console.log(
+        'Audit only. To fix (no deletes), re-run with APPLY_FIX=true and FIX_MODE=add_missing_roles|ensure_buyer_profiles',
+      );
       return;
     }
 
-    const actionable = mismatches.filter(
-      (u) =>
-        (fixMode === 'add_missing_roles' &&
-          (u.missingSellerRole || u.missingBuyerRole)) ||
-        (fixMode === 'remove_stray_profiles' &&
-          (u.straySellerProfile || u.strayBuyerProfile)),
-    );
-
-    console.log(`Will apply fixMode=${fixMode} to ${actionable.length} users`);
-
-    for (const u of actionable) {
-      if (fixMode === 'add_missing_roles') {
+    if (fixMode === 'add_missing_roles') {
+      const actionable = mismatches.filter(
+        (u) => u.missingSellerRole || u.missingBuyerRole,
+      );
+      console.log(`Will add missing roles for ${actionable.length} users`);
+      for (const u of actionable) {
         const nextRoles = new Set<Role>(u.roles);
         if (u.missingSellerRole) nextRoles.add(Role.SELLER);
         if (u.missingBuyerRole) nextRoles.add(Role.BUYER);
@@ -147,16 +149,21 @@ async function main(): Promise<void> {
         });
         console.log(`Updated roles for user ${u.id}`);
       }
+    }
 
-      if (fixMode === 'remove_stray_profiles') {
-        if (u.straySellerProfile) {
-          await prisma.seller.delete({ where: { userId: u.id } });
-          console.log(`Deleted seller profile for user ${u.id}`);
-        }
-        if (u.strayBuyerProfile) {
-          await prisma.buyer.delete({ where: { userId: u.id } });
-          console.log(`Deleted buyer profile for user ${u.id}`);
-        }
+    if (fixMode === 'ensure_buyer_profiles') {
+      const actionable = mismatches.filter((u) => u.roleButNoBuyerProfile);
+      console.log(`Will create missing Buyer rows for ${actionable.length} users`);
+      for (const u of actionable) {
+        const buyer = await prisma.buyer.create({
+          data: { userId: u.id },
+        });
+        await prisma.buyerRating.upsert({
+          where: { buyerId: buyer.id },
+          create: { buyerId: buyer.id },
+          update: {},
+        });
+        console.log(`Created buyer profile ${buyer.id} for user ${u.id}`);
       }
     }
   } finally {
@@ -168,4 +175,3 @@ main().catch((e) => {
   console.error(e);
   process.exit(1);
 });
-
