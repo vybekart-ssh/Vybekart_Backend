@@ -1,7 +1,16 @@
--- Vybekart Creator Program (VCP)
+-- Vybekart Creator Program (VCP) — idempotent (safe if partially applied)
 
-CREATE TYPE "VcpApplicationStatus" AS ENUM ('PENDING', 'APPROVED', 'REJECTED');
-CREATE TYPE "VcpAppointmentStatus" AS ENUM ('PENDING', 'CONFIRMED', 'CANCELLED', 'COMPLETED');
+DO $$ BEGIN
+  CREATE TYPE "VcpApplicationStatus" AS ENUM ('PENDING', 'APPROVED', 'REJECTED');
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$ BEGIN
+  CREATE TYPE "VcpAppointmentStatus" AS ENUM ('PENDING', 'CONFIRMED', 'CANCELLED', 'COMPLETED');
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END $$;
 
 ALTER TABLE "AppConfig"
   ADD COLUMN IF NOT EXISTS "vcpEnabled" BOOLEAN NOT NULL DEFAULT false;
@@ -33,11 +42,13 @@ CREATE TABLE IF NOT EXISTS "VcpApplication" (
 CREATE UNIQUE INDEX IF NOT EXISTS "VcpApplication_userId_key" ON "VcpApplication"("userId");
 CREATE INDEX IF NOT EXISTS "VcpApplication_status_createdAt_idx" ON "VcpApplication"("status", "createdAt");
 
-ALTER TABLE "VcpApplication"
-  DROP CONSTRAINT IF EXISTS "VcpApplication_userId_fkey";
-ALTER TABLE "VcpApplication"
-  ADD CONSTRAINT "VcpApplication_userId_fkey"
-  FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+DO $$ BEGIN
+  ALTER TABLE "VcpApplication"
+    ADD CONSTRAINT "VcpApplication_userId_fkey"
+    FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END $$;
 
 CREATE TABLE IF NOT EXISTS "VcpCreatorAppointment" (
   "id" TEXT NOT NULL,
@@ -63,26 +74,34 @@ CREATE INDEX IF NOT EXISTS "VcpCreatorAppointment_applicationId_status_idx"
 CREATE INDEX IF NOT EXISTS "VcpCreatorAppointment_status_createdAt_idx"
   ON "VcpCreatorAppointment"("status", "createdAt");
 
-ALTER TABLE "VcpCreatorAppointment"
-  DROP CONSTRAINT IF EXISTS "VcpCreatorAppointment_sellerId_fkey";
-ALTER TABLE "VcpCreatorAppointment"
-  ADD CONSTRAINT "VcpCreatorAppointment_sellerId_fkey"
-  FOREIGN KEY ("sellerId") REFERENCES "Seller"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+DO $$ BEGIN
+  ALTER TABLE "VcpCreatorAppointment"
+    ADD CONSTRAINT "VcpCreatorAppointment_sellerId_fkey"
+    FOREIGN KEY ("sellerId") REFERENCES "Seller"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END $$;
 
-ALTER TABLE "VcpCreatorAppointment"
-  DROP CONSTRAINT IF EXISTS "VcpCreatorAppointment_applicationId_fkey";
-ALTER TABLE "VcpCreatorAppointment"
-  ADD CONSTRAINT "VcpCreatorAppointment_applicationId_fkey"
-  FOREIGN KEY ("applicationId") REFERENCES "VcpApplication"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+DO $$ BEGIN
+  ALTER TABLE "VcpCreatorAppointment"
+    ADD CONSTRAINT "VcpCreatorAppointment_applicationId_fkey"
+    FOREIGN KEY ("applicationId") REFERENCES "VcpApplication"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END $$;
 
-ALTER TABLE "VcpCreatorAppointment"
-  DROP CONSTRAINT IF EXISTS "VcpCreatorAppointment_creatorUserId_fkey";
-ALTER TABLE "VcpCreatorAppointment"
-  ADD CONSTRAINT "VcpCreatorAppointment_creatorUserId_fkey"
-  FOREIGN KEY ("creatorUserId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+DO $$ BEGIN
+  ALTER TABLE "VcpCreatorAppointment"
+    ADD CONSTRAINT "VcpCreatorAppointment_creatorUserId_fkey"
+    FOREIGN KEY ("creatorUserId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END $$;
 
-ALTER TABLE "VcpCreatorAppointment"
-  DROP CONSTRAINT IF EXISTS "VcpCreatorAppointment_decidedByAdminId_fkey";
-ALTER TABLE "VcpCreatorAppointment"
-  ADD CONSTRAINT "VcpCreatorAppointment_decidedByAdminId_fkey"
-  FOREIGN KEY ("decidedByAdminId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+DO $$ BEGIN
+  ALTER TABLE "VcpCreatorAppointment"
+    ADD CONSTRAINT "VcpCreatorAppointment_decidedByAdminId_fkey"
+    FOREIGN KEY ("decidedByAdminId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END $$;
