@@ -50,4 +50,11 @@ export class VcpController {
   myAppointments(@Request() req: { user: { id: string } }) {
     return this.vcp.listSellerAppointments(req.user.id);
   }
+
+  /** Logged-in buyer (creator) — their shoot appointments. */
+  @UseGuards(JwtAuthGuard)
+  @Get('appointments/as-creator')
+  myCreatorAppointments(@Request() req: { user: { id: string } }) {
+    return this.vcp.listCreatorAppointments(req.user.id);
+  }
 }

@@ -21,6 +21,7 @@ import {
   buildVcpAdminNotifyEmail,
   buildVcpApplicantThanksEmail,
   buildVcpAppointmentAdminEmail,
+  buildVcpAppointmentCreatorEmail,
   type VcpApplicationMailPayload,
 } from '../mail/templates/vcp-email.template';
 import { PrismaService } from '../prisma/prisma.service';
@@ -403,6 +404,26 @@ export class VcpService {
     return { items };
   }
 
+  /** Appointments for the logged-in buyer (approved creator). */
+  async listCreatorAppointments(userId: string) {
+    await this.assertEnabled();
+    const items = await this.prisma.vcpCreatorAppointment.findMany({
+      where: { creatorUserId: userId },
+      orderBy: { scheduledAt: 'desc' },
+      include: {
+        seller: { select: { id: true, businessName: true } },
+        application: {
+          select: {
+            id: true,
+            firstName: true,
+            status: true,
+          },
+        },
+      },
+    });
+    return { items };
+  }
+
   async listAdminAppointments(opts: {
     status?: string;
     page?: number;
@@ -461,9 +482,15 @@ export class VcpService {
   ) {
     const row = await this.prisma.vcpCreatorAppointment.findUnique({
       where: { id },
+      include: {
+        seller: { select: { businessName: true } },
+        application: { select: { firstName: true } },
+        creatorUser: { select: { email: true, name: true } },
+      },
     });
     if (!row) throw new NotFoundException('Appointment not found');
-    return this.prisma.vcpCreatorAppointment.update({
+
+    const updated = await this.prisma.vcpCreatorAppointment.update({
       where: { id },
       data: {
         status,
@@ -471,6 +498,69 @@ export class VcpService {
         decidedAt: new Date(),
         decidedByAdminId: adminUserId,
       },
+    });
+
+    if (
+      status === VcpAppointmentStatus.CONFIRMED ||
+      status === VcpAppointmentStatus.CANCELLED
+    ) {
+      void this.notifyCreatorAppointmentDecision({
+        status,
+        creatorEmail: row.creatorUser.email,
+        creatorName:
+          row.application.firstName || row.creatorUser.name || 'Creator',
+        sellerName: row.seller.businessName,
+        scheduledAt: row.scheduledAt,
+        location: row.location,
+        notes: row.notes,
+      }).catch((err) =>
+        this.logger.warn(
+          `VCP creator appointment email failed: ${String(err)}`,
+        ),
+      );
+    }
+
+    return updated;
+  }
+
+  private async notifyCreatorAppointmentDecision(input: {
+    status: typeof VcpAppointmentStatus.CONFIRMED | typeof VcpAppointmentStatus.CANCELLED;
+    creatorEmail: string | null;
+    creatorName: string;
+    sellerName: string;
+    scheduledAt: Date;
+    location: string | null;
+    notes: string | null;
+  }) {
+    if (!input.creatorEmail?.includes('@')) return;
+
+    const branding = getVybeKartMailBranding(this.config);
+    const scheduledAtLabel = input.scheduledAt.toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      weekday: 'short',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    const mail = buildVcpAppointmentCreatorEmail(
+      {
+        creatorName: input.creatorName,
+        creatorEmail: input.creatorEmail,
+        sellerName: input.sellerName,
+        scheduledAtLabel,
+        location: input.location,
+        notes: input.notes,
+        status: input.status,
+      },
+      branding,
+    );
+
+    await this.mail.sendToBuyer(input.creatorEmail, {
+      subject: mail.subject,
+      html: mail.html,
+      text: mail.text,
     });
   }
 }

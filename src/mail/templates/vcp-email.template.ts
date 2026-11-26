@@ -173,3 +173,66 @@ export function buildVcpAppointmentAdminEmail(
   ].join('\n');
   return { subject, html, text };
 }
+
+/** Email the creator when admin confirms (or cancels) their shoot appointment. */
+export function buildVcpAppointmentCreatorEmail(
+  input: {
+    creatorName: string;
+    creatorEmail?: string | null;
+    sellerName: string;
+    scheduledAtLabel: string;
+    location?: string | null;
+    notes?: string | null;
+    status: 'CONFIRMED' | 'CANCELLED';
+  },
+  branding: VybeKartMailBranding,
+): { subject: string; html: string; text: string } {
+  const confirmed = input.status === 'CONFIRMED';
+  const subject = confirmed
+    ? `Your Vybekart creator appointment is confirmed`
+    : `Your Vybekart creator appointment was cancelled`;
+  const lead = confirmed
+    ? `Good news — your Creator Program appointment with <strong>${escapeHtml(input.sellerName)}</strong> is confirmed.`
+    : `Your Creator Program appointment with <strong>${escapeHtml(input.sellerName)}</strong> has been cancelled.`;
+  const bodyHtml = `
+    <p style="margin:0 0 12px;font-size:15px;line-height:1.55;color:#334155;">
+      Hi ${escapeHtml(input.creatorName || 'there')},
+    </p>
+    <p style="margin:0 0 12px;font-size:15px;line-height:1.55;color:#334155;">
+      ${lead}
+    </p>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;background:#fff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+      ${row('Status', confirmed ? 'Confirmed' : 'Cancelled')}
+      ${row('Seller / store', input.sellerName)}
+      ${row('When', input.scheduledAtLabel)}
+      ${row('Location', input.location?.trim() || '—')}
+      ${row('Notes', input.notes?.trim() || '—')}
+    </table>
+    <p style="margin:16px 0 0;font-size:16px;font-weight:700;color:#1d4ed8;">Just Vybe It! 💙</p>`;
+  const html = buildVybeKartMailShellHtml({
+    branding,
+    recipientEmail: input.creatorEmail || branding.supportEmail,
+    headerBadge: 'VCP',
+    headerTitle: confirmed ? 'Appointment confirmed' : 'Appointment cancelled',
+    headerSubtitle: input.sellerName,
+    bodyHtml,
+    whyReceivedHtml:
+      'You received this because you are an approved Vybekart Creator Program creator.',
+  });
+  const text = [
+    `Hi ${input.creatorName || 'there'},`,
+    '',
+    confirmed
+      ? `Good news — your Creator Program appointment with ${input.sellerName} is confirmed.`
+      : `Your Creator Program appointment with ${input.sellerName} has been cancelled.`,
+    '',
+    `Status: ${confirmed ? 'Confirmed' : 'Cancelled'}`,
+    `Seller / store: ${input.sellerName}`,
+    `When: ${input.scheduledAtLabel}`,
+    `Location: ${input.location || '—'}`,
+    `Notes: ${input.notes || '—'}`,
+    '',
+    'Just Vybe It!',
+  ].join('\n');
+  return { subject, html, text };
+}
