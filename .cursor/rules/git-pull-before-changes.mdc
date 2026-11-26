@@ -1,0 +1,15 @@
+---
+description: Always git pull every workspace repo before making changes
+alwaysApply: true
+---
+
+# Git pull before changes
+
+Before editing, committing, or creating branches in **any** project in this workspace (and in every Cursor chat):
+
+1. Identify every git repo root you will touch (Android, backend, landing, payments, etc.).
+2. In **each** of those repos, run `git fetch` then `git pull` (or `git pull --ff-only` when appropriate) on the current branch.
+3. Only after pulls succeed (or after carefully resolving any resulting conflicts) start code changes.
+4. Do this at the start of the task, not mid-edit, unless the user explicitly says not to pull.
+
+Never assume local trees are current. Remote teammates land commits often; skipping pull causes lost work and merge conflicts.
