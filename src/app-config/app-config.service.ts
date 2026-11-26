@@ -23,7 +23,13 @@ export class AppConfigService {
       productGstPercentBelow: row.productGstPercentBelow,
       productGstPercentAtOrAbove: row.productGstPercentAtOrAbove,
       shippingPayer: row.shippingPayer,
+      vcpEnabled: row.vcpEnabled,
     };
+  }
+
+  async isVcpEnabled(): Promise<boolean> {
+    const row = await this.ensureRow();
+    return !!row.vcpEnabled;
   }
 
   async getMinAndroidVersionCode(): Promise<number> {
@@ -66,6 +72,7 @@ export class AppConfigService {
     productGstPercentBelow?: number;
     productGstPercentAtOrAbove?: number;
     shippingPayer?: ShippingPayer;
+    vcpEnabled?: boolean;
   }) {
     await this.ensureRow();
     return this.prisma.appConfig.update({
@@ -88,6 +95,9 @@ export class AppConfigService {
         }),
         ...(data.shippingPayer !== undefined && {
           shippingPayer: data.shippingPayer,
+        }),
+        ...(data.vcpEnabled !== undefined && {
+          vcpEnabled: data.vcpEnabled,
         }),
       },
     });

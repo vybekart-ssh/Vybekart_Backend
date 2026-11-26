@@ -48,6 +48,8 @@ model AppConfig {
   productGstPercentAtOrAbove  Float @default(12)
   /// Who is charged Delhivery shipping at checkout. Default: seller absorbs fee.
   shippingPayer            ShippingPayer @default(SELLER_PAYS)
+  /// Master switch for Vybekart Creator Program (buyer apply + seller bookings).
+  vcpEnabled               Boolean  @default(false)
   updatedAt                DateTime @updatedAt
 }
 
@@ -79,11 +81,15 @@ model User {
   // Profile Links
   sellerProfile Seller?
   buyerProfile  Buyer?
+  vcpApplication VcpApplication?
 
   // Common Data
   addresses Address[]
 
   supportTickets SupportTicket[]
+
+  vcpAppointmentsAsCreator VcpCreatorAppointment[] @relation("VcpAppointmentCreator")
+  vcpAppointmentDecisions  VcpCreatorAppointment[] @relation("VcpAppointmentAdmin")
 
   /// FCM device tokens for push (seller go-live reminders, etc.)
   pushDevices UserPushDevice[]
@@ -216,6 +222,7 @@ model Seller {
   replacementRequests   ReplacementRequest[]
   followers             BuyerSellerFollow[]
   liveQualificationDays SellerLiveQualificationDay[]
+  vcpAppointments       VcpCreatorAppointment[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -896,4 +903,85 @@ model StreamSession {
   endedAt         DateTime
 
   @@index([sellerId, endedAt])
+}
+
+// --------------------------------------
+// Vybekart Creator Program (VCP)
+// --------------------------------------
+
+enum VcpApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum VcpAppointmentStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+}
+
+/// Buyer application to join the Vybekart Creator Program.
+model VcpApplication {
+  id        String @id @default(uuid())
+  userId    String @unique
+  user      User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  firstName              String
+  age                    Int
+  mobileWhatsapp         String
+  currentLocation        String
+  instagramId            String
+  instagramProfileLink   String
+  brandCollaborationsBefore Boolean
+  comfortableTryingOutfits  Boolean
+  comfortableHostingLive    Boolean
+  availableVisitStore       Boolean
+  /// Shown to applicant; stored for admin review (e.g. "₹1,000 - ₹2,000 / live...")
+  expectedCompensation   String  @default("₹1,000 - ₹2,000 / live streaming of 10 clothes")
+
+  status          VcpApplicationStatus @default(PENDING)
+  adminNote       String?              @db.Text
+  rejectionReason String?              @db.Text
+  decidedAt       DateTime?
+  decidedByAdminId String?
+
+  appointments VcpCreatorAppointment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, createdAt])
+}
+
+/// Seller books an approved creator for a live shoot / demo session.
+model VcpCreatorAppointment {
+  id        String @id @default(uuid())
+  sellerId  String
+  seller    Seller @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+
+  applicationId String
+  application   VcpApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  /// Denormalized creator user for quick listing
+  creatorUserId String
+  creatorUser   User   @relation("VcpAppointmentCreator", fields: [creatorUserId], references: [id], onDelete: Cascade)
+
+  scheduledAt DateTime
+  location    String?
+  notes       String?  @db.Text
+  status      VcpAppointmentStatus @default(PENDING)
+
+  adminNote        String?   @db.Text
+  decidedAt        DateTime?
+  decidedByAdminId String?
+  decidedByAdmin   User?     @relation("VcpAppointmentAdmin", fields: [decidedByAdminId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([sellerId, scheduledAt])
+  @@index([applicationId, status])
+  @@index([status, createdAt])
 }

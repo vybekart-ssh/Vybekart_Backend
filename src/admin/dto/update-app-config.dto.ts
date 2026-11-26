@@ -1,4 +1,5 @@
 import {
+  IsBoolean,
   IsEnum,
   IsInt,
   IsNumber,
@@ -48,4 +49,9 @@ export class UpdateAppConfigDto {
   @IsOptional()
   @IsEnum(ShippingPayer)
   shippingPayer?: ShippingPayer;
+
+  /** Master switch for Vybekart Creator Program. */
+  @IsOptional()
+  @IsBoolean()
+  vcpEnabled?: boolean;
 }

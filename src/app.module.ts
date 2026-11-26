@@ -39,6 +39,7 @@ import { InvoicesModule } from './invoices/invoices.module';
 import { SellerOutreachModule } from './seller-outreach/seller-outreach.module';
 import { SellerEmailsModule } from './seller-emails/seller-emails.module';
 import { CouponsModule } from './coupons/coupons.module';
+import { VcpModule } from './vcp/vcp.module';
 
 @Module({
   imports: [
@@ -66,6 +67,7 @@ import { CouponsModule } from './coupons/coupons.module';
     SellerOutreachModule,
     SellerEmailsModule,
     CouponsModule,
+    VcpModule,
     LiveKitModule,
     WebhooksModule,
     AppConfigModule,

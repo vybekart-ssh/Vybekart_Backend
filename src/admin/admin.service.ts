@@ -101,7 +101,8 @@ export class AdminService {
       dto.productGstPriceThresholdInr !== undefined ||
       dto.productGstPercentBelow !== undefined ||
       dto.productGstPercentAtOrAbove !== undefined ||
-      dto.shippingPayer !== undefined;
+      dto.shippingPayer !== undefined ||
+      dto.vcpEnabled !== undefined;
     if (!hasUpdate) {
       return this.appConfig.getPublicAndroid();
     }
@@ -112,6 +113,7 @@ export class AdminService {
       productGstPercentBelow: dto.productGstPercentBelow,
       productGstPercentAtOrAbove: dto.productGstPercentAtOrAbove,
       shippingPayer: dto.shippingPayer,
+      vcpEnabled: dto.vcpEnabled,
     });
     return this.appConfig.getPublicAndroid();
   }
