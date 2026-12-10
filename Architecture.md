@@ -119,7 +119,8 @@ Vybekart_Backend/
 | `auth` | Login, register, OTP, refresh, FCM token |
 | `buyers` | Profile, feed (incl. `archivedLives`), addresses, follow, referrals, help |
 | `sellers` | Profile, dashboard (+ `archivedLiveSessions`), `GET archived-lives`, sales insights + Excel report (`sellers/insights/*`, §7.4), bank/store/pickup, media, resubmit |
-| `products` | Seller listings CRUD |
+| `products` | Seller listings CRUD, including optional fabric fields (`materialComposition`, `fabricType`, `textileTradition` and subtypes) |
+| `material-types` | Legacy flat material list plus `GET /material-types/catalog` |
 | `orders` | Cart, quote, checkout orchestration, buyer/seller order APIs, fulfillment |
 | `payments` | Razorpay create/verify + replacement balance |
 | `streams` | REST lifecycle + Socket.IO + LiveKit integration surface |

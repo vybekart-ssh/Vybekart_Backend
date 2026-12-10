@@ -8,6 +8,7 @@ import {
   IsUUID,
   IsBoolean,
   IsObject,
+  MaxLength,
 } from 'class-validator';
 
 export class CreateProductDto {
@@ -45,6 +46,36 @@ export class CreateProductDto {
   @IsString()
   @IsOptional()
   material?: string;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(120)
+  materialComposition?: string | null;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(120)
+  materialCompositionSubtype?: string | null;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(120)
+  fabricType?: string | null;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(120)
+  fabricTypeSubtype?: string | null;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(120)
+  textileTradition?: string | null;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(120)
+  textileTraditionSubtype?: string | null;
 
   @IsString()
   @IsOptional()

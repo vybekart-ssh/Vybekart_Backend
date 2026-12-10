@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { materialCatalog, MaterialCatalog } from './material-catalog';
 
 export interface MaterialTypeItem {
   id: string;
@@ -24,5 +25,9 @@ export class MaterialTypesService {
 
   findAll(): MaterialTypeItem[] {
     return this.defaultList;
+  }
+
+  catalog(): MaterialCatalog {
+    return materialCatalog();
   }
 }

@@ -343,6 +343,13 @@ model Product {
 
   // Step 1 – Basic info
   material            String?
+  /// Structured fabric fields. Null on products listed before these columns existed.
+  materialComposition        String?
+  materialCompositionSubtype String?
+  fabricType                 String?
+  fabricTypeSubtype          String?
+  textileTradition           String?
+  textileTraditionSubtype    String?
   suitableForOccasion String?
   /// Optional brand (e.g. electronics); optional structured specs per category
   brand               String?

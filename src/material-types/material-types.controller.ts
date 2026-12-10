@@ -9,4 +9,9 @@ export class MaterialTypesController {
   findAll() {
     return this.materialTypesService.findAll();
   }
+
+  @Get('catalog')
+  catalog() {
+    return this.materialTypesService.catalog();
+  }
 }

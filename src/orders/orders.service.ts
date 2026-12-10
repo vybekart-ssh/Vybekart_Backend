@@ -467,6 +467,12 @@ export class OrdersService {
         description: true,
         brand: true,
         material: true,
+        materialComposition: true,
+        materialCompositionSubtype: true,
+        fabricType: true,
+        fabricTypeSubtype: true,
+        textileTradition: true,
+        textileTraditionSubtype: true,
         stock: true,
         suitableForOccasion: true,
         sellerId: true,
@@ -516,6 +522,12 @@ export class OrdersService {
             description: product.description ?? null,
             brand: product.brand ?? null,
             material: product.material ?? null,
+            materialComposition: product.materialComposition ?? null,
+            materialCompositionSubtype: product.materialCompositionSubtype ?? null,
+            fabricType: product.fabricType ?? null,
+            fabricTypeSubtype: product.fabricTypeSubtype ?? null,
+            textileTradition: product.textileTradition ?? null,
+            textileTraditionSubtype: product.textileTraditionSubtype ?? null,
             // Line-available stock (variant when applicable) for client qty caps — not shown in UI.
             stock: lineStock,
             suitableForOccasion: product.suitableForOccasion ?? null,
@@ -545,6 +557,12 @@ export class OrdersService {
           description: string | null;
           brand: string | null;
           material: string | null;
+          materialComposition: string | null;
+          materialCompositionSubtype: string | null;
+          fabricType: string | null;
+          fabricTypeSubtype: string | null;
+          textileTradition: string | null;
+          textileTraditionSubtype: string | null;
           stock: number;
           suitableForOccasion: string | null;
           variants: unknown;

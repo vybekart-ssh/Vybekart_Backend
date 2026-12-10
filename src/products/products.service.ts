@@ -14,6 +14,7 @@ import {
   PaginatedResult,
 } from '../common/dto/pagination-query.dto';
 import { MyListingsQueryDto } from './dto/my-listings-query.dto';
+import { normalizeTextileFields } from '../material-types/material-catalog';
 
 @Injectable()
 export class ProductsService {
@@ -32,6 +33,7 @@ export class ProductsService {
     }
 
     const { variants, categoryAttributes, ...rest } = createProductDto;
+    normalizeTextileFields(rest as unknown as Record<string, unknown>);
     const rules = await this.appConfig.getProductGstSlabRules();
     const base = {
       ...rest,
@@ -120,6 +122,7 @@ export class ProductsService {
       categoryAttributes?: Record<string, unknown>;
     };
     const { variants, categoryAttributes, ...rest } = dto;
+    normalizeTextileFields(rest as unknown as Record<string, unknown>);
     const rules = await this.appConfig.getProductGstSlabRules();
     if (variants !== undefined) {
       const norm = validateAndNormalizeSellerVariants(variants);

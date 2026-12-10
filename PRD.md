@@ -49,8 +49,8 @@ Landing Next.js apps generally **do not** call commerce APIs (except shared lega
 
 ### 3.2 Catalog & reference
 
-- Categories, material types, countries/states.  
-- Seller product CRUD with variants JSON, GST/HSN, logistics fields, statuses.
+- Categories, material types, countries/states. `GET /material-types` stays the legacy flat list. `GET /material-types/catalog` returns material composition, fabric types, and traditional Indian textiles, each A–Z with subtypes and Other last.  
+- Seller product CRUD with variants JSON, GST/HSN, logistics fields, statuses. Fashion listings may store `materialComposition`, `fabricType`, `textileTradition` and their subtypes. These columns stay null on products listed before the fields existed. The legacy `material` string is kept, and new saves also write a combined display string there.
 
 ### 3.3 Live streaming
 
