@@ -29,7 +29,7 @@ import { ApplyVcpDto } from './dto/apply-vcp.dto';
 import { BookVcpAppointmentDto } from './dto/book-vcp-appointment.dto';
 
 const DEFAULT_COMPENSATION =
-  '₹1,000 - ₹2,000 / live streaming of 10 clothes (Depending on skills)';
+  '₹1,000 - ₹2,000 / live streaming of 20 clothes (Depending on skills)';
 
 @Injectable()
 export class VcpService {
@@ -250,7 +250,13 @@ export class VcpService {
       },
     });
     if (!row) throw new NotFoundException('Application not found');
-    return row;
+    return {
+      ...row,
+      expectedCompensation: row.expectedCompensation.replace(
+        'live streaming of 10 clothes',
+        'live streaming of 20 clothes',
+      ),
+    };
   }
 
   async approveApplication(id: string, adminUserId: string, note?: string) {
@@ -302,7 +308,15 @@ export class VcpService {
         user: { select: { id: true, avatarUrl: true, name: true } },
       },
     });
-    return { items };
+    return {
+      items: items.map((item) => ({
+        ...item,
+        expectedCompensation: item.expectedCompensation.replace(
+          'live streaming of 10 clothes',
+          'live streaming of 20 clothes',
+        ),
+      })),
+    };
   }
 
   async bookAppointment(userId: string, dto: BookVcpAppointmentDto) {
