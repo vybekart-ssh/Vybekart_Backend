@@ -20,10 +20,11 @@ Protected endpoints require a Bearer token: `Authorization: Bearer <access_token
 8. [Sellers](#sellers)
 9. [Admin insights](#admin-insights)
 10. [Admin notifications](#admin-notifications) · [Adaptive replays (HLS)](#adaptive-replays-hls)
-11. [Health](#health)
-12. [Pagination](#pagination)
-13. [WebSocket](#websocket-streams)
-14. [Errors](#error-responses)
+11. [Public app config](#public-app-config)
+12. [Health](#health)
+13. [Pagination](#pagination)
+14. [WebSocket](#websocket-streams)
+15. [Errors](#error-responses)
 
 ---
 
@@ -606,9 +607,63 @@ curl http://localhost:3000/buyers/profile \
 
 ---
 
+### DELETE `/buyers/account`
+
+Permanently delete the signed-in buyer account. **Auth:** required.
+
+The login is deactivated. Phone, email, name, photo, addresses, and push tokens are removed. Order history stays. The same phone or email can register again. A deleted account cannot sign in.
+
+Admin accounts are refused.
+
+**Response:**
+```json
+{ "success": true }
+```
+
+**Example:**
+```bash
+curl -X DELETE http://localhost:3000/buyers/account \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+---
+
+### GET `/buyers/blocks`
+
+Stores the signed-in buyer blocked. **Auth:** Buyer.
+
+**Response:**
+```json
+{ "items": [{ "sellerId": "uuid", "businessName": "…", "logoUrl": "…", "blockedAt": "…" }] }
+```
+
+---
+
+### POST `/buyers/blocks/:sellerId`
+
+Block a verified store. The store is also unfollowed. Their lives, replays, store page, and products stay out of this buyer's feed, following, and discover lists. **Auth:** Buyer. `404` if the store is missing or not verified.
+
+**Response:**
+```json
+{ "blocked": true, "sellerId": "uuid" }
+```
+
+---
+
+### DELETE `/buyers/blocks/:sellerId`
+
+Unblock a store. **Auth:** Buyer.
+
+**Response:**
+```json
+{ "blocked": false, "sellerId": "uuid" }
+```
+
+---
+
 ### GET `/buyers/sellers/:sellerId/channel`
 
-Seller channel page for buyers (one store's lives and replays; the app's reels feed in channel mode swipes only through these). **Auth:** Buyer. `404` if the seller does not exist or is not `VERIFIED`.
+Seller channel page for buyers (one store's lives and replays; the app's reels feed in channel mode swipes only through these). **Auth:** Buyer. `404` if the seller does not exist, is not `VERIFIED`, or the buyer blocked the store.
 
 **Response:**
 ```json
@@ -923,6 +978,35 @@ The original MP4 in `replayUrl` is never modified. A lighter adaptive copy (720p
 | `POST /admin/archives/:id/hls/upload-session` · `/complete` · `/status` | Admin | same as above | `hlsSource = ADMIN_TOOL` |
 
 File names: flat `^[a-z0-9][a-z0-9_-]{0,40}\.(m3u8\|mp4\|m4s)$`, 2–24 files, ≤ 20 GB total. Deleting an archive also deletes its `hls/` folder. Archives created from a pasted `.m3u8` link are marked READY automatically.
+
+---
+
+## Public app config
+
+### GET `/public/android-app`
+
+Unauthenticated version and checkout config used by Android and iPhone.
+
+**Response:**
+```json
+{
+  "minAndroidVersionCode": 19,
+  "latestAndroidVersionName": "2.8",
+  "minIosVersion": "1.0",
+  "latestIosVersionName": "1.0",
+  "productGstPriceThresholdInr": 1000,
+  "productGstPercentBelow": 5,
+  "productGstPercentAtOrAbove": 12,
+  "shippingPayer": "SELLER_PAYS",
+  "vcpEnabled": false
+}
+```
+
+Android compares `minAndroidVersionCode` with the installed `versionCode`. iPhone compares `minIosVersion` with the installed marketing version. A failed load lets the app continue.
+
+### GET `/admin/app-config` · PATCH `/admin/app-config`
+
+Admin read and update of the same config. **Auth:** Admin. PATCH accepts any of `minAndroidVersionCode`, `latestAndroidVersionName`, `minIosVersion`, `latestIosVersionName`, GST slab fields, `shippingPayer`, and `vcpEnabled`. iPhone versions are dotted numbers such as `1.0`.
 
 ---
 

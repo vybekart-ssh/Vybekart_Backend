@@ -31,6 +31,12 @@ export class BuyersController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Delete('account')
+  deleteAccount(@Request() req: { user: { id: string } }) {
+    return this.buyersService.deleteAccount(req.user.id);
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Patch('profile')
   updateProfile(
     @Request() req: { user: { id: string } },
@@ -139,6 +145,30 @@ export class BuyersController {
     @Param('id') id: string,
   ) {
     return this.buyersService.deleteAddress(req.user.id, id);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('blocks')
+  listBlocks(@Request() req: { user: { id: string } }) {
+    return this.buyersService.listBlocks(req.user.id);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('blocks/:sellerId')
+  blockSeller(
+    @Request() req: { user: { id: string } },
+    @Param('sellerId') sellerId: string,
+  ) {
+    return this.buyersService.blockSeller(req.user.id, sellerId);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Delete('blocks/:sellerId')
+  unblockSeller(
+    @Request() req: { user: { id: string } },
+    @Param('sellerId') sellerId: string,
+  ) {
+    return this.buyersService.unblockSeller(req.user.id, sellerId);
   }
 
   @UseGuards(JwtAuthGuard)

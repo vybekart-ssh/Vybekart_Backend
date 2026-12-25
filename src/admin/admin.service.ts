@@ -98,6 +98,8 @@ export class AdminService {
     const hasUpdate =
       dto.minAndroidVersionCode !== undefined ||
       dto.latestAndroidVersionName !== undefined ||
+      dto.minIosVersion !== undefined ||
+      dto.latestIosVersionName !== undefined ||
       dto.productGstPriceThresholdInr !== undefined ||
       dto.productGstPercentBelow !== undefined ||
       dto.productGstPercentAtOrAbove !== undefined ||
@@ -109,6 +111,8 @@ export class AdminService {
     await this.appConfig.updateAndroidConfig({
       minAndroidVersionCode: dto.minAndroidVersionCode,
       latestAndroidVersionName: dto.latestAndroidVersionName,
+      minIosVersion: dto.minIosVersion,
+      latestIosVersionName: dto.latestIosVersionName,
       productGstPriceThresholdInr: dto.productGstPriceThresholdInr,
       productGstPercentBelow: dto.productGstPercentBelow,
       productGstPercentAtOrAbove: dto.productGstPercentAtOrAbove,

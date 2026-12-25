@@ -19,6 +19,8 @@ export class AppConfigService {
     return {
       minAndroidVersionCode: row.minAndroidVersionCode,
       latestAndroidVersionName: row.latestAndroidVersionName,
+      minIosVersion: row.minIosVersion,
+      latestIosVersionName: row.latestIosVersionName,
       productGstPriceThresholdInr: row.productGstPriceThresholdInr,
       productGstPercentBelow: row.productGstPercentBelow,
       productGstPercentAtOrAbove: row.productGstPercentAtOrAbove,
@@ -68,6 +70,8 @@ export class AppConfigService {
   async updateAndroidConfig(data: {
     minAndroidVersionCode?: number;
     latestAndroidVersionName?: string | null;
+    minIosVersion?: string;
+    latestIosVersionName?: string | null;
     productGstPriceThresholdInr?: number;
     productGstPercentBelow?: number;
     productGstPercentAtOrAbove?: number;
@@ -83,6 +87,12 @@ export class AppConfigService {
         }),
         ...(data.latestAndroidVersionName !== undefined && {
           latestAndroidVersionName: data.latestAndroidVersionName,
+        }),
+        ...(data.minIosVersion !== undefined && {
+          minIosVersion: data.minIosVersion,
+        }),
+        ...(data.latestIosVersionName !== undefined && {
+          latestIosVersionName: data.latestIosVersionName,
         }),
         ...(data.productGstPriceThresholdInr !== undefined && {
           productGstPriceThresholdInr: data.productGstPriceThresholdInr,
@@ -110,6 +120,8 @@ export class AppConfigService {
         id: GLOBAL_CONFIG_ID,
         minAndroidVersionCode: 1,
         latestAndroidVersionName: '1.0',
+        minIosVersion: '1.0',
+        latestIosVersionName: '1.0',
         productGstPriceThresholdInr: 1000,
         productGstPercentBelow: 5,
         productGstPercentAtOrAbove: 12,

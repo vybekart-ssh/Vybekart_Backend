@@ -1,4 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import * as bcrypt from 'bcrypt';
+import { randomUUID } from 'crypto';
 import {
   Role,
   StreamReplayStatus,
@@ -183,6 +185,11 @@ export class BuyersService {
 
   async getFeed(userId: string) {
     const buyer = await this.requireBuyer(userId);
+    const blockedSellerIds = await this.blockedSellerIds(buyer.id);
+    const hideBlocked =
+      blockedSellerIds.length > 0
+        ? { sellerId: { notIn: blockedSellerIds } }
+        : {};
 
     const now = new Date();
     const [
@@ -198,6 +205,7 @@ export class BuyersService {
             endedAt: null,
             startedAt: { gt: now },
             visibility: StreamVisibility.PUBLIC,
+            ...hideBlocked,
           },
           orderBy: { startedAt: 'asc' },
           take: 20,
@@ -211,6 +219,7 @@ export class BuyersService {
             replayStatus: StreamReplayStatus.READY,
             visibility: StreamVisibility.PUBLIC,
             ...archiveNotExpiredWhere(now),
+            ...hideBlocked,
           },
           orderBy: { endedAt: 'desc' },
           take: 20,
@@ -234,7 +243,12 @@ export class BuyersService {
           },
         }),
       this.prisma.recentlyViewedProduct.findMany({
-          where: { buyerId: buyer.id },
+          where: {
+            buyerId: buyer.id,
+            ...(blockedSellerIds.length > 0
+              ? { product: { sellerId: { notIn: blockedSellerIds } } }
+              : {}),
+          },
           orderBy: { viewedAt: 'desc' },
           take: 10,
           include: {
@@ -250,7 +264,12 @@ export class BuyersService {
           },
         }),
       this.prisma.product.findMany({
-          where: { status: 'ACTIVE' },
+          where: {
+            status: 'ACTIVE',
+            ...(blockedSellerIds.length > 0
+              ? { sellerId: { notIn: blockedSellerIds } }
+              : {}),
+          },
           orderBy: { createdAt: 'desc' },
           take: 20,
           select: {
@@ -572,9 +591,15 @@ export class BuyersService {
 
   async listFollowing(userId: string) {
     const buyer = await this.requireBuyer(userId);
+    const blockedSellerIds = await this.blockedSellerIds(buyer.id);
 
     const follows = await this.prisma.buyerSellerFollow.findMany({
-      where: { buyerId: buyer.id },
+      where: {
+        buyerId: buyer.id,
+        ...(blockedSellerIds.length > 0
+          ? { sellerId: { notIn: blockedSellerIds } }
+          : {}),
+      },
       orderBy: { createdAt: 'desc' },
       include: {
         seller: {
@@ -621,10 +646,16 @@ export class BuyersService {
   /** All verified seller stores for buyer explore (includes stores with no live history). */
   async listDiscoverStores(userId: string) {
     const buyer = await this.requireBuyer(userId);
+    const blockedSellerIds = await this.blockedSellerIds(buyer.id);
 
     const [sellers, follows] = await Promise.all([
       this.prisma.seller.findMany({
-        where: { status: VerificationStatus.VERIFIED },
+        where: {
+          status: VerificationStatus.VERIFIED,
+          ...(blockedSellerIds.length > 0
+            ? { id: { notIn: blockedSellerIds } }
+            : {}),
+        },
         orderBy: { businessName: 'asc' },
         select: {
           id: true,
@@ -661,6 +692,13 @@ export class BuyersService {
     if (seller.status !== VerificationStatus.VERIFIED) {
       throw new BadRequestException('This store is not available to follow yet');
     }
+    const blocked = await this.prisma.buyerBlock.findUnique({
+      where: { buyerId_sellerId: { buyerId: buyer.id, sellerId: seller.id } },
+      select: { id: true },
+    });
+    if (blocked) {
+      throw new BadRequestException('Unblock this store before following');
+    }
     await this.prisma.buyerSellerFollow.upsert({
       where: {
         buyerId_sellerId: { buyerId: buyer.id, sellerId: seller.id },
@@ -695,8 +733,51 @@ export class BuyersService {
    * Seller channel for buyers: store header + this seller's live streams and
    * non-expired READY replays (same item shapes as `streams/active` and feed archives).
    */
+  /**
+   * Permanently close the signed-in account. Buyer and seller profile rows stay
+   * so order history is not wiped; the login is deactivated and personal details
+   * are removed so the same phone and email can register again.
+   */
+  async deleteAccount(userId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user || !user.isActive) {
+      throw new NotFoundException('Account not found');
+    }
+    if (user.roles.includes(Role.ADMIN)) {
+      throw new BadRequestException(
+        'Admin accounts cannot be deleted from the app',
+      );
+    }
+    const password = await bcrypt.hash(randomUUID(), 10);
+    await this.prisma.$transaction([
+      this.prisma.userPushDevice.deleteMany({ where: { userId } }),
+      this.prisma.address.deleteMany({ where: { userId } }),
+      this.prisma.user.update({
+        where: { id: userId },
+        data: {
+          isActive: false,
+          email: `deleted-${userId}@deleted.vybekart.invalid`,
+          phone: null,
+          name: 'Deleted user',
+          firstName: null,
+          middleName: null,
+          lastName: null,
+          gender: null,
+          avatarUrl: null,
+          password,
+        },
+      }),
+    ]);
+    return { success: true };
+  }
+
   async getSellerChannel(userId: string, sellerId: string) {
     const buyer = await this.requireBuyer(userId);
+    const blocked = await this.prisma.buyerBlock.findUnique({
+      where: { buyerId_sellerId: { buyerId: buyer.id, sellerId } },
+      select: { id: true },
+    });
+    if (blocked) throw new NotFoundException('Store not found');
     const seller = await this.prisma.seller.findUnique({
       where: { id: sellerId },
       select: {
@@ -805,5 +886,62 @@ export class BuyersService {
         };
       }),
     };
+  }
+
+  async listBlocks(userId: string) {
+    const buyer = await this.requireBuyer(userId);
+    const rows = await this.prisma.buyerBlock.findMany({
+      where: { buyerId: buyer.id },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        seller: { select: { id: true, businessName: true, logoUrl: true } },
+      },
+    });
+    return {
+      items: rows.map((row) => ({
+        sellerId: row.seller.id,
+        businessName: row.seller.businessName,
+        logoUrl: row.seller.logoUrl,
+        blockedAt: row.createdAt,
+      })),
+    };
+  }
+
+  async blockSeller(userId: string, sellerId: string) {
+    const buyer = await this.requireBuyer(userId);
+    const seller = await this.prisma.seller.findUnique({
+      where: { id: sellerId },
+      select: { id: true, status: true },
+    });
+    if (!seller || seller.status !== VerificationStatus.VERIFIED) {
+      throw new NotFoundException('Store not found');
+    }
+    await this.prisma.$transaction([
+      this.prisma.buyerBlock.upsert({
+        where: { buyerId_sellerId: { buyerId: buyer.id, sellerId: seller.id } },
+        create: { buyerId: buyer.id, sellerId: seller.id },
+        update: {},
+      }),
+      this.prisma.buyerSellerFollow.deleteMany({
+        where: { buyerId: buyer.id, sellerId: seller.id },
+      }),
+    ]);
+    return { blocked: true, sellerId: seller.id };
+  }
+
+  async unblockSeller(userId: string, sellerId: string) {
+    const buyer = await this.requireBuyer(userId);
+    await this.prisma.buyerBlock.deleteMany({
+      where: { buyerId: buyer.id, sellerId },
+    });
+    return { blocked: false, sellerId };
+  }
+
+  private async blockedSellerIds(buyerId: string) {
+    const rows = await this.prisma.buyerBlock.findMany({
+      where: { buyerId },
+      select: { sellerId: true },
+    });
+    return rows.map((row) => row.sellerId);
   }
 }

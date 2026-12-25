@@ -42,6 +42,9 @@ model AppConfig {
   id                       String   @id
   minAndroidVersionCode    Int      @default(1)
   latestAndroidVersionName String?
+  /// Marketing version the iPhone app must be on, for example `1.0`.
+  minIosVersion            String   @default("1.0")
+  latestIosVersionName     String?
   /// Selling price at or below this INR uses [productGstPercentBelow]; above uses [productGstPercentAtOrAbove].
   productGstPriceThresholdInr Float @default(1000)
   productGstPercentBelow      Float @default(5)
@@ -221,6 +224,7 @@ model Seller {
   rating                SellerRating?
   replacementRequests   ReplacementRequest[]
   followers             BuyerSellerFollow[]
+  blockedBy             BuyerBlock[]
   liveQualificationDays SellerLiveQualificationDay[]
   vcpAppointments       VcpCreatorAppointment[]
 
@@ -279,6 +283,7 @@ model Buyer {
   rating              BuyerRating?
   replacementRequests ReplacementRequest[]
   follows             BuyerSellerFollow[]
+  blocks              BuyerBlock[]
 }
 
 // --------------------------------------
@@ -878,6 +883,19 @@ model ReplacementRequest {
 }
 
 model BuyerSellerFollow {
+  id        String   @id @default(uuid())
+  buyerId   String
+  buyer     Buyer    @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  sellerId  String
+  seller    Seller   @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([buyerId, sellerId])
+  @@index([sellerId])
+}
+
+/// Buyer hid a store. Their lives, replays, and store pages stay out of that buyer's app.
+model BuyerBlock {
   id        String   @id @default(uuid())
   buyerId   String
   buyer     Buyer    @relation(fields: [buyerId], references: [id], onDelete: Cascade)

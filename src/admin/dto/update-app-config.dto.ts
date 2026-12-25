@@ -5,6 +5,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -23,6 +24,22 @@ export class UpdateAppConfigDto {
   @IsString()
   @MaxLength(32)
   latestAndroidVersionName?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  @Matches(/^\d+(\.\d+){0,3}$/, {
+    message: 'minIosVersion must be a dotted version such as 1.0',
+  })
+  minIosVersion?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  @Matches(/^\d+(\.\d+){0,3}$/, {
+    message: 'latestIosVersionName must be a dotted version such as 1.0',
+  })
+  latestIosVersionName?: string | null;
 
   /** Selling price threshold (INR) for product GST slab split. */
   @IsOptional()

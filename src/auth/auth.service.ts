@@ -329,7 +329,7 @@ export class AuthService implements OnModuleInit {
       include: { sellerProfile: true, buyerProfile: true },
     });
 
-    if (!user) {
+    if (!user || !user.isActive) {
       throw new UnauthorizedException('Please check your login credentials');
     }
 
@@ -390,7 +390,9 @@ export class AuthService implements OnModuleInit {
         where: { id: decoded.sub },
         include: { sellerProfile: true, buyerProfile: true },
       });
-      if (!user) throw new UnauthorizedException('User not found');
+      if (!user || !user.isActive) {
+        throw new UnauthorizedException('User not found');
+      }
       const payload = { sub: user.id, email: user.email, roles: user.roles };
       const accessToken = this.jwtService.sign(payload);
 
@@ -828,7 +830,7 @@ export class AuthService implements OnModuleInit {
   async forgotPassword(dto: ForgotPasswordDto) {
     const phone = dto.phone.trim();
     const user = await this.prisma.user.findUnique({ where: { phone } });
-    if (!user) {
+    if (!user || !user.isActive) {
       throw new BadRequestException(
         'No account found with this mobile number',
       );
@@ -870,7 +872,7 @@ export class AuthService implements OnModuleInit {
       }
     }
     const user = await this.prisma.user.findUnique({ where: { phone } });
-    if (!user) {
+    if (!user || !user.isActive) {
       throw new BadRequestException('No account found with this mobile number');
     }
     // Prevent password reuse: ensure the new password is not the same as the current password.
@@ -907,7 +909,7 @@ export class AuthService implements OnModuleInit {
       where: { phone },
       include: { sellerProfile: true },
     });
-    if (!user) {
+    if (!user || !user.isActive) {
       throw new BadRequestException(
         'No account found with this mobile number',
       );
