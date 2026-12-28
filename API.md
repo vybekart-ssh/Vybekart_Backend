@@ -228,6 +228,37 @@ curl "http://localhost:3000/users?page=1&limit=20"
 
 ## Products
 
+### POST `/products/generate-description`
+
+Write a product description from the seller's step 1 fields and, when present, the main product photo. **Auth:** Seller only.
+
+The backend calls Gemini. If the key is missing, the daily seller limit is reached, or every Gemini model is out of quota, the API returns **503** with:
+
+`Cannot generate a description at the moment. Please type your own description.`
+
+**Request body:**
+```json
+{
+  "name": "Banarasi silk saree",
+  "categoryName": "Sarees",
+  "materialComposition": "Silk",
+  "fabricType": "Banarasi",
+  "textileTradition": "Banarasi",
+  "suitableForOccasion": "Yes",
+  "imageBase64": "<jpeg base64 of the main photo, optional>",
+  "imageMimeType": "image/jpeg"
+}
+```
+
+**Response:**
+```json
+{
+  "description": "This Banarasi silk saree ..."
+}
+```
+
+---
+
 ### POST `/products`
 
 Create a product. **Auth:** Seller only.
@@ -611,7 +642,7 @@ curl http://localhost:3000/buyers/profile \
 
 Permanently delete the signed-in buyer account. **Auth:** required.
 
-The login is deactivated. Phone, email, name, photo, addresses, and push tokens are removed. Order history stays. The same phone or email can register again. A deleted account cannot sign in.
+The login is deactivated. Phone, email, name, gender, photo, addresses, and push tokens are removed, and the birthdate is replaced with `1900-01-01`. The name on comments and bids becomes "Deleted user", and Creator Program application contact details are blanked. Order history stays. The same phone or email can register again. A deleted account cannot sign in.
 
 Admin accounts are refused.
 
@@ -968,6 +999,8 @@ History (`limit` ≤ 100) and image upload (multipart `image`, JPEG / PNG / WebP
 ## Adaptive replays (HLS)
 
 The original MP4 in `replayUrl` is never modified. A lighter adaptive copy (720p / 480p / 240p, fragmented MP4 + byte-range HLS playlists) lives in `<replay bucket>/vybekart-replays/hls/<streamId>/`. `GET /streams/:id/archive` returns `hlsUrl` (master playlist) when `hlsStatus = READY`; apps prefer it and fall back to `replayUrl`.
+
+Every fragment needs a `tfdt` box and moof-relative addressing, or iPhone freezes after a few seconds. Older seller-app versions wrote neither; `npm run hls:process -- --repair` fixes those copies without re-encoding (uploads `fix_*` files through the admin routes below; no API change).
 
 | Route | Auth | Body | Notes |
 |-------|------|------|-------|

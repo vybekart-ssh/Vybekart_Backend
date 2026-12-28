@@ -12,6 +12,7 @@
  *   npm run hls:process -- --limit 5    only the 5 oldest
  *   npm run hls:process -- --only <id>  one archive
  *   npm run hls:process -- --dry-run    list what would be processed
+ *   npm run hls:process -- --repair     fix phone-made copies that iPhone cannot play (no FFmpeg)
  */
 import { spawn } from 'child_process';
 import { createWriteStream, existsSync, readFileSync, statSync } from 'fs';
@@ -19,6 +20,7 @@ import { mkdir, open, readdir, rm, writeFile } from 'fs/promises';
 import * as path from 'path';
 import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
+import { makeAppleCompatible, moveByteRanges } from './fmp4-apple';
 
 type Pending = {
   streamId: string;
@@ -266,6 +268,7 @@ async function tusUpload(session: UploadSession, slot: UploadSlot, file: string)
       const { bytesRead } = await fh.read(buf, 0, Math.min(chunk, total - offset), offset);
       let attempt = 0;
       for (;;) {
+        let problem = '';
         const res = await fetch(uploadUrl, {
           method: 'PATCH',
           headers: {
@@ -280,8 +283,9 @@ async function tusUpload(session: UploadSession, slot: UploadSlot, file: string)
           offset = Number(res.headers.get('upload-offset')) || offset + bytesRead;
           break;
         }
+        problem = res instanceof Error ? res.message : `${res.status} ${(await res.text().catch(() => '')).slice(0, 200)}`;
         if (++attempt >= 5) {
-          throw new Error(`Upload of ${slot.name} failed at ${offset} bytes: ${res instanceof Error ? res.message : res.status}`);
+          throw new Error(`Upload of ${slot.name} failed at ${offset} bytes: ${problem}`);
         }
         await new Promise((r) => setTimeout(r, 2000 * attempt));
       }
@@ -357,7 +361,109 @@ async function processOne(item: Pending) {
   }
 }
 
+// ---------------------------------------------------------------- repair phone-made copies
+
+type Archive = { id: string; title: string | null; hlsStatus: string; hlsUrl: string | null };
+
+const FIXED_PREFIX = 'fix_';
+
+async function fetchText(url: string) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Download failed (${res.status}) for ${url}`);
+  return res.text();
+}
+
+const variantNames = (master: string) => master.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+
+/** True when the first fragment has no `tfdt`, which iPhone cannot play. */
+async function needsRepair(archive: Archive) {
+  if (archive.hlsStatus !== 'READY' || !archive.hlsUrl?.includes(`/vybekart-replays/hls/${archive.id}/`)) return false;
+  const url = archive.hlsUrl;
+  const first = variantNames(await fetchText(url))[0];
+  if (!first || first.startsWith(FIXED_PREFIX)) return false;
+  const media = first.replace(/\.m3u8$/, '.mp4');
+  const res = await fetch(new URL(media, url), { headers: { Range: 'bytes=0-65535' } });
+  if (!res.ok) throw new Error(`Download failed (${res.status}) for ${media}`);
+  const head = Buffer.from(await res.arrayBuffer());
+  return head.includes('moof') && !head.includes('tfdt');
+}
+
+async function repairOne(archive: Archive) {
+  const url = archive.hlsUrl as string;
+  const dir = path.join(WORK_DIR, archive.id);
+  await rm(dir, { recursive: true, force: true });
+  await mkdir(dir, { recursive: true });
+  let oldFiles: { name: string; sizeBytes: number }[] = [];
+  const masterName = path.posix.basename(new URL(url).pathname);
+  let replacing = false;
+  let master = '';
+  try {
+    master = await fetchText(url);
+    const names: string[] = [];
+    let newMaster = master;
+    for (const variant of variantNames(master)) {
+      const media = variant.replace(/\.m3u8$/, '.mp4');
+      const playlist = await fetchText(new URL(variant, url).toString());
+      console.log(`   downloading ${media}…`);
+      await download(new URL(media, url).toString(), path.join(dir, media));
+      const moved = await makeAppleCompatible(path.join(dir, media), path.join(dir, FIXED_PREFIX + media));
+      await writeFile(path.join(dir, FIXED_PREFIX + variant), moveByteRanges(playlist, moved, media, FIXED_PREFIX + media));
+      newMaster = newMaster.replace(variant, FIXED_PREFIX + variant);
+      names.push(FIXED_PREFIX + variant, FIXED_PREFIX + media);
+    }
+    const fixedMaster = FIXED_PREFIX + masterName;
+    await writeFile(path.join(dir, fixedMaster), newMaster);
+    const files = [fixedMaster, ...names].map((name) => ({ name, sizeBytes: statSync(path.join(dir, name)).size }));
+
+    const session = await api<UploadSession>('POST', `/admin/archives/${archive.id}/hls/upload-session`, { files });
+    replacing = true;
+    for (const slot of session.files) await tusUpload(session, slot, path.join(dir, slot.name));
+    await api('POST', `/admin/archives/${archive.id}/hls/complete`, { files, master: fixedMaster });
+    console.log('   ✔ repaired');
+  } catch (e) {
+    console.error(`   ✖ ${e instanceof Error ? e.message : e}`);
+    process.exitCode = 1;
+    if (replacing) {
+      // The old files are untouched, so point the archive back at them (Android keeps playing it).
+      // The backend confirms each file's stored size, so the sizes are read back from storage.
+      try {
+        const folder = new URL('.', url).toString();
+        oldFiles = [];
+        for (const name of [masterName, ...variantNames(master).flatMap((v) => [v, v.replace(/\.m3u8$/, '.mp4')])]) {
+          const stored = await fetch(folder + name);
+          if (!stored.ok) throw new Error(`${name} could not be read back (${stored.status})`);
+          oldFiles.push({ name, sizeBytes: (await stored.arrayBuffer()).byteLength });
+        }
+        await api('POST', `/admin/archives/${archive.id}/hls/complete`, { files: oldFiles, master: masterName });
+        console.log('   the previous version is back in place');
+      } catch (restoreError) {
+        console.error(`   could not restore it (${restoreError instanceof Error ? restoreError.message : restoreError}); apps play the MP4 until --repair succeeds`);
+      }
+    }
+  } finally {
+    if (!KEEP_FILES) await rm(dir, { recursive: true, force: true });
+  }
+}
+
+async function repair() {
+  await login();
+  const { items } = await api<{ items: Archive[] }>('GET', '/admin/archives');
+  const todo: Archive[] = [];
+  for (const item of items.filter((i) => !ONLY || i.id === ONLY)) {
+    if (todo.length >= LIMIT) break;
+    if (await needsRepair(item).catch((e) => (console.error(`${item.id}: ${e.message}`), false))) todo.push(item);
+  }
+  console.log(`${todo.length} replay(s) need repair (of ${items.length} checked)`);
+  for (const [i, item] of todo.entries()) {
+    console.log(`\n[${i + 1}/${todo.length}] ${item.title ?? 'Live'} (${item.id})`);
+    if (!DRY_RUN) await repairOne(item);
+  }
+}
+
+// ---------------------------------------------------------------- run
+
 async function main() {
+  if (flag('--repair')) return repair();
   await run(FFMPEG, ['-version']);
   await login();
   const { items } = await api<{ items: Pending[] }>('GET', `/admin/archives/hls/pending?limit=${Math.min(LIMIT, 200)}`);

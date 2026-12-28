@@ -41,6 +41,12 @@ JWT_REFRESH_EXPIRES_IN=365d
 REDIS_HOST=localhost
 REDIS_PORT=6379
 
+# Gemini product descriptions (optional). Without this, Ask Vybekart asks the seller to type a description.
+# GEMINI_API_KEY=
+# GEMINI_MODEL=gemini-3.5-flash-lite
+# GEMINI_FALLBACK_MODEL=gemini-3.1-flash-lite
+# GEMINI_DAILY_LIMIT_PER_SELLER=15
+
 # Support – account manager (optional)
 SUPPORT_ACCOUNT_MANAGER_NAME=Shubham Pol
 SUPPORT_ACCOUNT_MANAGER_PHONE=+918169139848

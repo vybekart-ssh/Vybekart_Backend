@@ -190,3 +190,14 @@ services:
         sync: false
       - key: RAZORPAY_KEY_SECRET
         sync: false
+
+      # Gemini product descriptions. Create a key at https://aistudio.google.com/apikey
+      # and paste it in the Render Dashboard. Do not commit the key.
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: "gemini-3.5-flash-lite"
+      - key: GEMINI_FALLBACK_MODEL
+        value: "gemini-3.1-flash-lite"
+      - key: GEMINI_DAILY_LIMIT_PER_SELLER
+        value: "15"

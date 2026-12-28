@@ -11,8 +11,10 @@ import {
   Query,
 } from '@nestjs/common';
 import { ProductsService } from './products.service';
+import { ProductDescriptionService } from './product-description.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
+import { GenerateProductDescriptionDto } from './dto/generate-product-description.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -23,7 +25,10 @@ import { MyListingsQueryDto } from './dto/my-listings-query.dto';
 
 @Controller('products')
 export class ProductsController {
-  constructor(private readonly productsService: ProductsService) {}
+  constructor(
+    private readonly productsService: ProductsService,
+    private readonly productDescriptionService: ProductDescriptionService,
+  ) {}
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard, SellerVerifiedGuard)
@@ -33,6 +38,16 @@ export class ProductsController {
     @Body() createProductDto: CreateProductDto,
   ) {
     return this.productsService.create(createProductDto, req.user.id);
+  }
+
+  @Post('generate-description')
+  @UseGuards(JwtAuthGuard, RolesGuard, SellerVerifiedGuard)
+  @Roles(Role.SELLER)
+  generateDescription(
+    @Request() req: { user: { id: string } },
+    @Body() dto: GenerateProductDescriptionDto,
+  ) {
+    return this.productDescriptionService.generate(req.user.id, dto);
   }
 
   @Get()

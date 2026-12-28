@@ -752,6 +752,25 @@ export class BuyersService {
     await this.prisma.$transaction([
       this.prisma.userPushDevice.deleteMany({ where: { userId } }),
       this.prisma.address.deleteMany({ where: { userId } }),
+      this.prisma.streamComment.updateMany({
+        where: { userId, isSeller: false },
+        data: { userName: 'Deleted user' },
+      }),
+      this.prisma.streamBid.updateMany({
+        where: { userId },
+        data: { userName: 'Deleted user' },
+      }),
+      this.prisma.vcpApplication.updateMany({
+        where: { userId },
+        data: {
+          firstName: 'Deleted user',
+          age: 0,
+          mobileWhatsapp: '',
+          currentLocation: '',
+          instagramId: '',
+          instagramProfileLink: '',
+        },
+      }),
       this.prisma.user.update({
         where: { id: userId },
         data: {
@@ -763,6 +782,8 @@ export class BuyersService {
           middleName: null,
           lastName: null,
           gender: null,
+          // The column is required, so the real date is replaced with a fixed placeholder.
+          birthDate: new Date('1900-01-01'),
           avatarUrl: null,
           password,
         },

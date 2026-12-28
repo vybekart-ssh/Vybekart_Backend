@@ -151,4 +151,10 @@ export const envValidationSchema = Joi.object({
   PAYMENTS_ALLOW_DIRECT_CHECKOUT: Joi.string()
     .valid('true', 'false', '1', '0')
     .optional(),
+
+  /** Google Gemini key for seller product-description generation. Optional; Ask Vybekart stays off until set. */
+  GEMINI_API_KEY: Joi.string().optional(),
+  GEMINI_MODEL: Joi.string().optional(),
+  GEMINI_FALLBACK_MODEL: Joi.string().optional(),
+  GEMINI_DAILY_LIMIT_PER_SELLER: Joi.number().integer().min(1).optional(),
 });

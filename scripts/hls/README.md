@@ -33,4 +33,18 @@ Files land in `<replay bucket>/vybekart-replays/hls/<streamId>/` (`master.m3u8`,
 are retried. Archives a seller's phone is still working on are skipped for 6 hours (`--force` to
 override).
 
+## Repair copies that stop on iPhone
+
+Copies made by older versions of the seller app stop after about 3 seconds on iPhone. This fixes
+them without re-encoding and needs no FFmpeg (same `.env.hls` sign-in):
+
+```bash
+npm run hls:process -- --repair --dry-run   # list the affected replays
+npm run hls:process -- --repair             # fix them
+```
+
+Fixed files are uploaded next to the old ones with a `fix_` prefix. It checks the newest 100
+archives. Sellers on an old app version keep making affected copies, so run it again after new
+lives until they have updated.
+
 Roughly: a 1-hour live takes 15–40 minutes on a normal laptop and uploads ~1.2× the original size.
